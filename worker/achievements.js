@@ -40,6 +40,9 @@ export async function handleSteamAchievements(url, env) {
   return Response.json(list, { headers: { "Cache-Control": list.length ? "public, max-age=86400" : "no-store" } });
 }
 
+let cachedXuid = null;
+let cachedXblKey = null;
+
 export async function handleExternalAccounts(url, request, env) {
   const q = k => (url.searchParams.get(k) || "").slice(0, 120);
   const path = url.pathname.slice(5);
@@ -107,13 +110,20 @@ export async function handleExternalAccounts(url, request, env) {
     mine();
     const xbl = async p => {
       const j = await getJson("https://xbl.io/api/v2/" + p, { headers: { "X-Authorization": env.XBL_KEY, Accept: "application/json", "Accept-Language": "en-US" } });
-      return j.content || j;
+      const data = j.content || j;
+      if (data?.limitType) throw err("Xbox rate limit reached. Try again in a minute.", 429);
+      return data;
     };
-    const account = await xbl("account");
-    const xuid = account?.profileUsers?.[0]?.id || account?.people?.[0]?.xuid || account?.xuid;
+    let xuid = cachedXblKey === env.XBL_KEY ? cachedXuid : null;
     if (!xuid) {
-      console.error(JSON.stringify({ event: "xbox_account_unexpected", keys: Object.keys(account || {}), code: account?.code, message: account?.message, description: account?.description }));
-      return fail(account?.description || account?.message || "Xbox account not found for this key.", 502);
+      const account = await xbl("account");
+      xuid = account?.profileUsers?.[0]?.id || account?.people?.[0]?.xuid || account?.xuid;
+      if (!xuid) {
+        console.error(JSON.stringify({ event: "xbox_account_unexpected", keys: Object.keys(account || {}), code: account?.code, message: account?.message, description: account?.description }));
+        return fail(account?.description || account?.message || "Xbox account not found for this key.", 502);
+      }
+      cachedXblKey = env.XBL_KEY;
+      cachedXuid = xuid;
     }
     if (path === "xbox/games") {
       const want = plain(q("name"));
