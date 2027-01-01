@@ -2,7 +2,7 @@
 // A Pages project ignores this file and picks up _worker.js by itself.
 {
   "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
-  "name": "spinestack",
+  "name": "patient-night-d429",
   "main": "_worker.js",
   "compatibility_date": "2026-10-01",
   "assets": { "directory": ".", "binding": "ASSETS" },
