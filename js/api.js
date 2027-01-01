@@ -77,7 +77,11 @@ export async function findSteamId(g) {
     const app = c.claims?.P1733?.[0]?.mainsnak?.datavalue?.value;
     if (app) return app;
   }
-  const r = await fetch("api/find?name=" + encodeURIComponent(g.name));
+  return searchSteamId(g.name);
+}
+
+export async function searchSteamId(name) {
+  const r = await fetch("api/find?name=" + encodeURIComponent(name));
   if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) throw new Error("server");
   return (await r.json()).app;
 }

@@ -1,7 +1,7 @@
 // Game detail sheet: status, platform, rating, hours, dates, play history, notes, review, and achievements.
 import { CONSOLES, DAY, PLATFORMS, SOURCES, STATUS, colorFor, isPro, round, state } from "../state.js";
 import { backdrop, btn, cover, el, toast } from "../dom.js";
-import { fetchSteamAchievements, findSteamId, hasServer, rarest, serverApi } from "../api.js";
+import { fetchSteamAchievements, findSteamId, hasServer, rarest, searchSteamId, serverApi } from "../api.js";
 import { save } from "../sync.js";
 import { close, currentSeq, isClosing, sheet, startSession } from "../sheet.js";
 import { proSheet } from "./account.js";
@@ -141,8 +141,17 @@ function officialList(g, d, box, manual) {
         app = d.steam || await findSteamId(g);
         if (!fresh(id)) return;
         if (!app) { body.textContent = ""; note("No Steam version found. Try another source, or type your counts."); return linkField(); }
-        d.steam = app;
         a = await fetchSteamAchievements(app);
+        if (!a.length) {
+          // Wikidata can point at an old edition or a demo with no list, so try Steam's own search too.
+          const other = await searchSteamId(g.name).catch(() => null);
+          if (other && other !== String(app)) {
+            const b = await fetchSteamAchievements(other);
+            if (b.length) { app = other; a = b; g.steam = other; }
+          }
+        }
+        if (!fresh(id)) return;
+        d.steam = app;
       } else {
         a = await serverApi(source + "/achievements", { game: d[source] });
       }

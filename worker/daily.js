@@ -104,7 +104,7 @@ export async function getOrCreateDailyGame(db, dayStr) {
   const usedNames = new Set(existing.map(x => plain(x.name)));
   const usedWikis = new Set(existing.map(x => x.wiki).filter(Boolean));
 
-  const picked = (await pickCandidateFromWiki(num, usedNames, usedWikis)) || (await pickCandidateFromSteam(num, usedNames));
+  const picked = (await pickCandidateFromWiki(num, usedNames, usedWikis).catch(() => null)) || (await pickCandidateFromSteam(num, usedNames).catch(() => null));
   if (!picked) throw err("Could not pick today's cover right now. Try again in a moment.", 502);
 
   await db.prepare(

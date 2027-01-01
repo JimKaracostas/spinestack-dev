@@ -2,7 +2,7 @@
 import { BACKS, COLORS, HANDLES, THEMES, earned, favourites, isPro, owned, round, state, total } from "../state.js";
 import { $, artUrl, btn, cover, el, head, hue, starsText, toast } from "../dom.js";
 import { saveMe } from "../sync.js";
-import { close, sheet } from "../sheet.js";
+import { close, page, sheet } from "../sheet.js";
 import { detail } from "../features/detail.js";
 import { openTopFour } from "../features/share.js";
 import { openTogether } from "../features/together.js";
@@ -69,93 +69,120 @@ function slot(g) {
   return s;
 }
 
+// Identity card: backdrop, avatar, totals, pin and the three things you do most.
+function idCard() {
+  const me = state.me, card = el("aside", "idcard"), games = owned();
+  const top = favourites().find(g => g.cover);
+  // Until you pick a backdrop, your top game's art stands in, softened.
+  const auto = !me.back && me.grad == null && top;
+  const back = el("div", "idback" + (auto ? " blur" : ""));
+  back.style.setProperty("--back", me.back ? artUrl(me.back) : auto ? artUrl(top.cover) : BACKS[me.grad || 0][1]);
+
+  const name = me.name || state.acc.user?.name || "";
+  const av = el("span", "avatar", me.avatar ? "" : (name.trim()[0] || "?").toUpperCase());
+  av.style.background = me.avatar ? artUrl(me.avatar) + " center 25%/180%" : me.color || COLORS[0];
+
+  card.append(back, av, el("h2", null, name || "Your profile"));
+  if (me.bio) card.append(el("p", "bio", me.bio));
+
+  const chips = el("div", "tags");
+  for (const [k, l] of HANDLES) if (me.handles?.[k]) chips.append(el("span", "tag", l + ": " + me.handles[k]));
+  if (chips.children.length) card.append(chips);
+
+  const facts = el("dl", "facts");
+  for (const [n, t] of [
+    [games.length, "games"],
+    [Math.round(total("hours")), "hours"],
+    [games.filter(g => g.status === "Finished").length, "finished"],
+    [earned().length, "badges"]
+  ]) {
+    const f = el("div");
+    f.append(el("dt", null, t), el("dd", null, n));
+    facts.append(f);
+  }
+  card.append(facts);
+
+  if (me.pin) {
+    const p = el("div", "plaque"), t = el("div"), safe = String(me.pin.icon).startsWith("https://");
+    const i = el(safe ? "img" : "b", null, safe ? null : "★");
+    if (safe) { i.src = me.pin.icon; i.alt = ""; }
+    t.append(el("strong", null, me.pin.name), el("small", null, me.pin.from));
+    p.append(i, t);
+    card.append(p);
+  }
+
+  const bar = el("div", "idacts");
+  bar.append(
+    btn("cta", "Edit profile", () => editProfile(earned)),
+    btn("soft", "Share", openTopFour),
+    btn("soft", "More", moreSheet)
+  );
+  card.append(bar);
+  return card;
+}
+
+// The less frequent actions, so the card isn't a wall of buttons.
+function moreSheet() {
+  const b = page("Profile");
+  const add = (label, fn) => { const x = btn("soft", label, fn); x.style.marginTop = "10px"; b.append(x); };
+  add("Play together", openTogether);
+  if (state.acc.token && state.me.public) {
+    add("Copy profile link", async () => {
+      const u = location.origin + location.pathname + "#u=" + state.acc.user.name;
+      try { await navigator.clipboard.writeText(u); toast("Link copied"); } catch { toast(u); }
+    });
+  }
+  add(state.acc.token ? "Account" : "Sign in", accountSheet);
+  add(isPro() ? "Spinestack Pro" : "Get Pro", proSheet);
+}
+
+function picker(label, options, value, onChange) {
+  const s = el("select", "pick_");
+  s.setAttribute("aria-label", label);
+  for (const [k, n] of options) s.append(new Option(n, k));
+  s.value = value;
+  s.onchange = () => { onChange(s.value); const y = scrollY; profileView(); scrollTo(0, y); };
+  return s;
+}
+
 export function profileView() {
   const v = $("view-profile");
   v.textContent = "";
   sizer?.disconnect();
 
-  const me = state.me;
-  const head_ = el("div", "me"), who = el("div");
-  const av = el("span", "avatar", me.avatar ? "" : (me.name.trim()[0] || state.acc.user?.name?.[0] || "?").toUpperCase());
-  av.style.background = me.avatar ? artUrl(me.avatar) + " center 25%/180%" : me.color || COLORS[0];
-  av.style.boxShadow = "0 0 0 4px " + (me.color || COLORS[0]);
+  const page_ = el("div", "pf"), main = el("div", "pfmain");
+  page_.append(idCard(), main);
+  v.append(page_);
 
-  who.append(
-    el("h2", null, me.name || state.acc.user?.name || "Your name"),
-    el("small", null, owned().length + " games, " + round(total("hours")) + " hours, " + earned().length + " badges")
-  );
-  if (me.bio) who.append(el("p", null, me.bio));
-
-  const chips = el("div", "tags");
-  if (me.pin) {
-    const p = el("span", "tag");
-    if (String(me.pin.icon).startsWith("https://")) { const i = el("img"); i.src = me.pin.icon; i.alt = ""; p.append(i); }
-    else p.append("★ ");
-    p.append(me.pin.name);
-    p.title = me.pin.from;
-    chips.append(p);
-  }
-  for (const [k, l] of HANDLES) if (me.handles?.[k]) chips.append(el("span", "tag", l + ": " + me.handles[k]));
-  who.append(chips);
-  head_.append(av, who);
-
-  const duo = el("div", "duo");
-  duo.append(btn("cta", "Share top four", openTopFour), btn("soft", "Play together", openTogether));
-  const banner = el("div", "banner" + (me.back ? " photo" : ""));
-  banner.style.setProperty("--back", me.back ? artUrl(me.back) : BACKS[me.grad || 0][1]);
-  banner.append(head_, duo);
-
-  const bar = el("div", "actions_");
-  bar.append(
-    btn("soft", "Edit profile", () => editProfile(earned)),
-    btn("soft", state.acc.token ? "Account" : "Sign in", accountSheet),
-    btn("soft", isPro() ? "Pro" : "Get Pro", proSheet)
-  );
-  if (state.acc.token && me.public) {
-    bar.append(btn("soft", "Copy profile link", async () => {
-      const u = location.origin + location.pathname + "#u=" + state.acc.user.name;
-      try { await navigator.clipboard.writeText(u); toast("Link copied"); } catch { toast(u); }
-    }));
-  }
-
-  v.append(banner, bar);
   if (!state.list.length) {
-    v.append(el("p", "status", "Your collection shows up here once you add a game."));
+    main.append(el("p", "status", "Your collection shows up here once you add a game."));
     return;
   }
 
   const four = el("div", "four");
   favourites().forEach(g => four.append(slot(g)));
-  v.append(head("Top four", "Change", openTopFour), four, head("Collection"));
+  if (four.children.length) main.append(head("Top four", "Change", openTopFour), four);
 
-  const sortChips = el("div", "chips");
-  sortChips.style.marginTop = "0";
-  for (const [k, n] of [["new", "Newest"], ["name", "A to Z"], ["hours", "Most played"], ["rating", "Best rated"]]) {
-    const c = btn(null, n, () => { state.shelfSort = k; const y = scrollY; profileView(); scrollTo(0, y); });
-    c.setAttribute("aria-pressed", String(k === state.shelfSort));
-    sortChips.append(c);
-  }
+  const theme = state.previewTheme || (isPro() && state.me.theme) || "indigo";
+  v.dataset.theme = theme;
 
-  const themePick = el("div", "chips");
-  for (const [k, n, paid] of THEMES) {
-    const x = btn(null, n + (paid && !isPro() ? " (Pro)" : ""), () => {
+  const bar = el("div", "shelfbar");
+  bar.append(
+    el("h2", null, "Collection"),
+    picker("Sort the collection", [["new", "Newest"], ["name", "A to Z"], ["hours", "Most played"], ["rating", "Best rated"]], state.shelfSort, k => { state.shelfSort = k; }),
+    picker("Shelf style", THEMES.map(([k, n, paid]) => [k, n + (paid && !isPro() ? " (Pro)" : "")]), theme, k => {
+      const paid = THEMES.find(t => t[0] === k)[2];
       if (paid && !isPro()) { state.previewTheme = k; toast("Preview only. Pro keeps it."); }
       else { state.previewTheme = null; state.me.theme = k; saveMe(); }
-      const y = scrollY;
-      profileView();
-      scrollTo(0, y);
-    });
-    x.setAttribute("aria-pressed", String((state.previewTheme || (isPro() ? me.theme : null) || "indigo") === k));
-    themePick.append(x);
-  }
-  v.dataset.theme = state.previewTheme || (isPro() && me.theme) || "indigo";
+    })
+  );
 
   const shelf = el("div", "shelf3d");
   const all = owned();
   if (state.shelfSort === "name") all.sort((a, b) => a.name.localeCompare(b.name));
   else if (state.shelfSort !== "new") all.sort((a, b) => (b[state.shelfSort] || 0) - (a[state.shelfSort] || 0));
   all.forEach(g => shelf.append(slot(g)));
-  v.append(sortChips, themePick, shelf);
+  main.append(bar, shelf);
 
   const written = state.list.filter(g => g.review);
   if (written.length) {
@@ -166,7 +193,7 @@ export function profileView() {
       r.append(cover(g), t);
       box.append(r);
     }
-    v.append(head("Reviews"), box);
+    main.append(head("Reviews"), box);
   }
 
   v.querySelectorAll(".box3d").forEach(b => sizer?.observe(b));
