@@ -47,7 +47,11 @@ async function accounts(url,request,env){
  if(path.startsWith("xbox/")){
   need("XBL_KEY");mine();
   const xbl=async p=>{const j=await getJson("https://xbl.io/api/v2/"+p,{headers:{"X-Authorization":env.XBL_KEY,"Accept":"application/json","Accept-Language":"en-US"}});return j.content||j};
-  const account=await xbl("account"),xuid=account.profileUsers?.[0]?.id;if(!xuid)return fail("Xbox account not found for this key.",502);
+  const account=await xbl("account"),xuid=account?.profileUsers?.[0]?.id||account?.people?.[0]?.xuid||account?.xuid;
+  if(!xuid){
+   console.error(JSON.stringify({event:"xbox_account_unexpected",keys:Object.keys(account||{}),code:account?.code,message:account?.message,description:account?.description}));
+   return fail(account?.description||account?.message||"Xbox account not found for this key.",502);
+  }
   if(path==="xbox/games"){
    const want=plain(q("name"));
    return Response.json(((await xbl("player/titleHistory/"+xuid)).titles||[]).filter(t=>want&&plain(t.name).includes(want)).slice(0,8).map(t=>({id:String(t.titleId),name:t.name})));
