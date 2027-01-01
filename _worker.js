@@ -76,9 +76,11 @@ const err=(m,s)=>Object.assign(new Error(m),{status:s});
 let ready;
 function tables(db){
  return ready||=(async()=>{for(const q of [
-  "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,salt TEXT NOT NULL,profile TEXT NOT NULL DEFAULT '{}',library TEXT,version INTEGER NOT NULL DEFAULT 0,pro_until INTEGER NOT NULL DEFAULT 0,customer TEXT)",
+  "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,hash TEXT NOT NULL,salt TEXT NOT NULL,profile TEXT NOT NULL DEFAULT '{}',library TEXT,version INTEGER NOT NULL DEFAULT 0,pro_until INTEGER NOT NULL DEFAULT 0,customer TEXT,recovery TEXT)",
   "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user INTEGER NOT NULL,expires INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS attempts(k TEXT NOT NULL,at INTEGER NOT NULL)"])await db.prepare(q).run()})().catch(e=>{ready=null;throw e});
+  "CREATE TABLE IF NOT EXISTS attempts(k TEXT NOT NULL,at INTEGER NOT NULL)"])await db.prepare(q).run();
+  // databases made before recovery codes get the column here
+  await db.prepare("ALTER TABLE users ADD COLUMN recovery TEXT").run().catch(e=>{if(!/duplicate column/i.test(e.message))throw e})})().catch(e=>{ready=null;throw e});
 }
 async function throttle(db,k,max,minutes){
  const since=Date.now()-minutes*6e4;
@@ -86,6 +88,9 @@ async function throttle(db,k,max,minutes){
  if(n>=max)throw err("Too many tries. Wait a few minutes.",429);
 }
 const note=(db,k)=>db.prepare("INSERT INTO attempts(k,at) VALUES(?,?)").bind(k,Date.now()).run();
+// 80 random bits, shown once and stored hashed. Dashes, spaces and case don't matter when typed back.
+const newCode=()=>random(10).toUpperCase().match(/.{5}/g).join("-");
+const codeHash=c=>sha(String(c||"").toUpperCase().replace(/[^0-9A-F]/g,""));
 async function body(request){
  const t=await request.text();if(t.length>LIMIT)throw err("That's too much to sync. Remove some custom covers.",413);
  try{return JSON.parse(t||"{}")}catch(e){throw err("Bad request",400)}
@@ -136,10 +141,10 @@ async function account(url,request,env){
   if(password.length<8||password.length>200)throw err("Use a password of at least 8 characters.",400);
   if(b.age!==true)throw err("You need to be 13 or older.",400);
   await throttle(db,"signup:"+ip,5,60);await note(db,"signup:"+ip);
-  const salt=random(16);let id;
-  try{id=(await db.prepare("INSERT INTO users(name,hash,salt) VALUES(?,?,?)").bind(name,await hashPassword(password,salt),salt).run()).meta.last_row_id}
+  const salt=random(16),recovery=newCode();let id;
+  try{id=(await db.prepare("INSERT INTO users(name,hash,salt,recovery) VALUES(?,?,?,?)").bind(name,await hashPassword(password,salt),salt,await codeHash(recovery)).run()).meta.last_row_id}
   catch(e){if(/UNIQUE/i.test(e.message))throw err("That username is taken.",409);throw e}
-  return Response.json({token:await session(db,id),user:{name,pro:false,billing:false}});
+  return Response.json({token:await session(db,id),user:{name,pro:false,billing:false},recovery});
  }
  if(route==="POST account/login"){
   const b=await body(request),name=String(b.username||"").trim().toLowerCase(),k="login:"+ip+":"+name;
@@ -149,11 +154,24 @@ async function account(url,request,env){
   if(!u||!same(h,u.hash)){await note(db,k);throw err("Wrong username or password.",401)}
   return Response.json({token:await session(db,u.id),user:publicUser(u)});
  }
+ if(route==="POST account/recover"){
+  const b=await body(request),name=String(b.username||"").trim().toLowerCase(),next=String(b.password||""),k="recover:"+name,mine="recover-ip:"+ip;
+  if(next.length<8||next.length>200)throw err("Use a password of at least 8 characters.",400);
+  await throttle(db,k,8,60);await throttle(db,mine,20,60);
+  const u=await db.prepare("SELECT * FROM users WHERE name=?").bind(name).first();
+  if(!u?.recovery||!same(await codeHash(b.code),u.recovery)){await note(db,k);await note(db,mine);throw err("That username and recovery code don't match.",401)}
+  const salt=random(16),recovery=newCode();
+  // the WHERE on the old code means one code can't be spent twice
+  const r=await db.prepare("UPDATE users SET hash=?,salt=?,recovery=? WHERE id=? AND recovery=?").bind(await hashPassword(next,salt),salt,await codeHash(recovery),u.id,u.recovery).run();
+  if(!r.meta.changes)throw err("That username and recovery code don't match.",401);
+  await db.prepare("DELETE FROM sessions WHERE user=?").bind(u.id).run();
+  return Response.json({token:await session(db,u.id),user:publicUser(u),recovery});
+ }
  if(route.startsWith("GET u/")){
   const u=await db.prepare("SELECT * FROM users WHERE name=?").bind(decodeURIComponent(route.slice(6)).toLowerCase()).first();
   const p=u&&JSON.parse(u.profile);
   if(!p?.public)throw err("That profile doesn't exist or is private.",404);
-  const games=JSON.parse(u.library||"{}").games||[];
+  const games=(JSON.parse(u.library||"{}").games||[]).filter(g=>g.status!=="Wishlist");
   const art=x=>/^https:\/\/([\w-]+\.)*(wikimedia\.org|steamstatic\.com|retroachievements\.org)\//.test(x)?x:null,text=(x,n)=>String(x||"").slice(0,n);
   return Response.json({avatar:art(p.avatar),back:art(p.back),grad:+p.grad||0,handles:Object.fromEntries(["psn","xbox","steam","switch"].map(k=>[k,text(p.handles?.[k],30)])),
    pin:p.pin?{name:text(p.pin.name,80),from:text(p.pin.from,80),icon:art(p.pin.icon)}:null,name:u.name,pro:u.pro_until>Date.now(),display:p.name||u.name,bio:p.bio||"",color:p.color||"",games:games.length,hours:Math.round(games.reduce((s,g)=>s+(+g.hours||0),0)),
@@ -171,9 +189,14 @@ async function account(url,request,env){
   if(!r.meta.changes){const now=await db.prepare("SELECT library,version FROM users WHERE id=?").bind(u.id).first();return Response.json({error:"conflict",version:now.version,data:JSON.parse(now.library)},{status:409})}
   return Response.json({version:+b.base+1});
  }
- if(route==="PUT account/password"||route==="DELETE account/me"){
+ if(route==="PUT account/password"||route==="DELETE account/me"||route==="POST account/recovery"){
   const b=await body(request),k="login:"+ip+":"+u.name;await throttle(db,k,8,15);
   if(!same(await hashPassword(String(b.password||""),u.salt),u.hash)){await note(db,k);throw err("Your current password is wrong.",403)}
+  if(route==="POST account/recovery"){
+   const recovery=newCode();
+   await db.prepare("UPDATE users SET recovery=? WHERE id=?").bind(await codeHash(recovery),u.id).run();
+   return Response.json({recovery});
+  }
   if(route==="PUT account/password"){
    if(String(b.next||"").length<8)throw err("Use a password of at least 8 characters.",400);
    const salt=random(16);

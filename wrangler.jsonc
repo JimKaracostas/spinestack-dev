@@ -1,0 +1,13 @@
+// Used when Cloudflare runs this as a Worker (a *.workers.dev address).
+// A Pages project ignores this file and picks up _worker.js by itself.
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "spinestack",
+  "main": "_worker.js",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  // No database_id on purpose: Cloudflare creates the database on the first deploy and keeps using it.
+  "d1_databases": [{ "binding": "DB", "database_name": "spinestack" }],
+  // Variables typed into the dashboard survive a deploy. Secrets always do.
+  "keep_vars": true
+}
