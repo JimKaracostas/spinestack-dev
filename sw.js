@@ -1,5 +1,5 @@
 // App files: network first, so a new upload shows up. Covers: saved copy first, so the shelf is instant and works offline.
-const APP="spinestack",ART="spinestack-art",ART_HOSTS=/(^|\.)(wikimedia\.org|steamstatic\.com|retroachievements\.org)$/;
+const APP="spinestack",ART="spinestack-art",ART_HOSTS=/(^|\.)(wikimedia\.org|steamstatic\.com|steamcdn-a\.akamaihd\.net|retroachievements\.org|xboxlive\.com)$/;
 self.addEventListener("fetch",e=>{
  const q=e.request,u=new URL(q.url);
  if(q.method!=="GET")return;

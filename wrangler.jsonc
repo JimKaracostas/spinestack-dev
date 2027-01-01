@@ -10,6 +10,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "spinestack" }],
   // Cloudflare's builds for other branches need this block. Left empty, so a test preview can't touch real accounts.
   "previews": {},
+  // Keep logs and traces in Cloudflare so runtime errors are easy to spot.
+  "observability": { "enabled": true, "traces": { "enabled": true } },
   // Variables typed into the dashboard survive a deploy. Secrets always do.
   "keep_vars": true
 }

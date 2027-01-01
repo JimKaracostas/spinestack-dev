@@ -9,7 +9,10 @@ let acc={token:null,user:null,owner:null,snap:{},gone:{}},previewTheme=null;
 try{acc={...acc,...JSON.parse(localStorage.getItem(AKEY))}}catch(e){}
 const keepAcc=()=>{try{localStorage.setItem(AKEY,JSON.stringify(acc))}catch(e){}};
 const isPro=()=>!!(acc.token&&acc.user?.pro);
-const keepMe=()=>{me.updated=Date.now();try{localStorage.setItem("spinestack-me",JSON.stringify(me))}catch(e){}queueSync()};
+const bareSaveMe=saveMe,bareSaveGoal=saveGoal;
+const keepMe=()=>{me.updated=Date.now();bareSaveMe();queueSync()};
+saveMe=keepMe;
+saveGoal=()=>{bareSaveGoal();keepMe()};
 const art=u=>"url("+JSON.stringify(String(u))+")";
 
 /* ---------- change tracking and merge ---------- */
@@ -39,26 +42,31 @@ async function accountApi(method,path,data){
  if(!r.ok){if(r.status===401&&acc.token){acc.token=acc.user=null;keepAcc()}throw Object.assign(new Error(j.error),{status:r.status,body:j})}
  return j;
 }
-let syncTimer=0,syncing=false,syncState="";
+let syncTimer=0,syncRun=null,syncState="";
 function queueSync(){if(!acc.token)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>sync().catch(()=>{}),2500)}
-async function sync(){
+async function sync(force){
  if(!acc.token)return;
- if(syncing||!$("sheet").hidden)return queueSync(); // never swap games out from under an open page
- syncing=true;
- try{
-  for(let tries=0;tries<3;tries++){
-   const remote=await accountApi("GET","account/library");
-   if(!$("sheet").hidden)return queueSync();
-   const local={games:list,gone:acc.gone,me,goal};
-   const merged=remote.data?mergeLibraries(local,remote.data):local;
-   list=merged.games;me={...me,...merged.me};goal=merged.goal;acc.gone=merged.gone;acc.snap=Object.fromEntries(list.map(g=>[g.name,sig(g)]));
-   bare();try{localStorage.setItem("spinestack-me",JSON.stringify(me));localStorage.setItem("spinestack-goal",goal)}catch(e){}
-   keepAcc();
-   try{await accountApi("PUT","account/library",{base:remote.version,data:merged});break}catch(e){if(e.status!==409||tries===2)throw e}
-  }
-  syncState="Synced just now";chosen=me.four?me.four.map(n=>list.find(g=>g.name===n)).filter(Boolean):chosen;refresh();
- }catch(e){syncState=e.message;throw e}
- finally{syncing=false}
+ if(!force&&(syncRun||!$("sheet").hidden))return queueSync(); // never swap games out from under an open page
+ while(syncRun)await syncRun.catch(()=>{});
+ if(!acc.token)return;
+ clearTimeout(syncTimer);
+ syncRun=(async()=>{
+  try{
+   for(let tries=0;tries<3;tries++){
+    const remote=await accountApi("GET","account/library");
+    if(!force&&!$("sheet").hidden)return queueSync();
+    const local={games:list,gone:acc.gone,me,goal};
+    const merged=remote.data?mergeLibraries(local,remote.data):local;
+    list=merged.games;me={...me,...merged.me};goal=merged.goal;acc.gone=merged.gone;acc.snap=Object.fromEntries(list.map(g=>[g.name,sig(g)]));
+    bare();try{localStorage.setItem("spinestack-me",JSON.stringify(me));localStorage.setItem("spinestack-goal",goal)}catch(e){}
+    keepAcc();
+    try{await accountApi("PUT","account/library",{base:remote.version,data:merged});break}catch(e){if(e.status!==409||tries===2)throw e}
+   }
+   syncState="Synced just now";chosen=me.four?me.four.map(n=>list.find(g=>g.name===n)).filter(Boolean):chosen;refresh();
+  }catch(e){syncState=e.message;throw e}
+  finally{syncRun=null}
+ })();
+ return syncRun;
 }
 const bareKeepFour=keepFour;
 keepFour=function(){bareKeepFour();me.four=chosen.map(g=>g.name);keepMe()};
@@ -113,22 +121,24 @@ function accountSheet(){
  const b=page("Account"),out=el("p","note");out.setAttribute("aria-live","polite");
  b.append(el("p",null,"Signed in as "+acc.user.name+(isPro()?", Pro":"")),el("p","note",syncState||"Your shelf syncs after every change."));
  const act=(label,fn)=>{const x=btn("soft",label);x.style.marginTop="10px";x.onclick=busy(x,out,fn);b.append(x);return x};
- act("Sync now",async()=>{close();setTimeout(()=>sync().then(()=>toast("Synced"),e=>toast(e.message)),400)});
+ act("Sync now",async()=>{await sync(true);toast("Synced");close()});
  if(acc.user.billing)act("Manage billing",async()=>{location.href=(await accountApi("POST","billing/portal",{})).url});
  const [w1,cur]=field("Current password","",{type:"password",autocomplete:"current-password"}),[w2,next]=field("New password","",{type:"password",autocomplete:"new-password"});
  b.append(w1,w2);
  act("Change password",async()=>{acc.token=(await accountApi("PUT","account/password",{password:cur.value,next:next.value})).token;keepAcc();cur.value=next.value="";out.textContent="Password changed. Other devices were signed out."});
  act("New recovery code",async()=>{if(!cur.value){out.textContent="Type your current password above, then tap New recovery code again.";return}showCode((await accountApi("POST","account/recovery",{password:cur.value})).recovery)});
  const leave=async clear=>{
-  if(!clear)await sync().catch(()=>{});
+  clearTimeout(syncTimer);
+  if(!clear)await sync(true).catch(()=>{});
   await accountApi("POST","account/logout",{}).catch(()=>{});
+  clearTimeout(syncTimer);
   acc.token=acc.user=null;
   if(clear){list=[];me={name:"",when:[],mic:[],vibe:[]};goal=0;chosen=null;acc.owner=null;acc.snap={};acc.gone={};bare();try{localStorage.removeItem("spinestack-me");localStorage.removeItem("spinestack-goal");localStorage.removeItem("spinestack-four")}catch(e){}}
   keepAcc();toast("Logged out");close();
  };
  act("Log out",()=>leave(false));
- act("Log out and clear this device",async()=>{await sync();await leave(true)});
- let armed=false;act("Delete account",async()=>{if(!armed){armed=true;out.textContent="Type your current password above, then tap Delete account again. This can't be undone.";return}await accountApi("DELETE","account/me",{password:cur.value});acc.token=acc.user=acc.owner=null;keepAcc();toast("Account deleted");close()});
+ act("Log out and clear this device",async()=>{await sync(true);await leave(true)});
+ let armed=false;act("Delete account",async()=>{if(!armed){armed=true;out.textContent="Type your current password above, then tap Delete account again. This can't be undone.";return}await accountApi("DELETE","account/me",{password:cur.value});clearTimeout(syncTimer);acc.token=acc.user=acc.owner=null;keepAcc();toast("Account deleted");close()});
  b.append(out);
 }
 

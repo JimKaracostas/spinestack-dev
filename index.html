@@ -351,7 +351,7 @@ textarea{resize:vertical;min-height:90px}
  <div class="head"><h2>Accounts</h2></div>
  <label class="label" for="steamuser" style="margin-top:0">Steam profile link or name</label>
  <input class="field" id="steamuser" autocapitalize="off" autocomplete="off">
- <label class="label" for="synccode">Sync code (the SYNC_CODE you set in Cloudflare)</label>
+ <label class="label" for="synccode">Sync code (only needed if SYNC_CODE is set in Cloudflare)</label>
  <input class="field" id="synccode" type="password" autocomplete="off">
  <button class="soft" id="steamimport" style="margin-top:12px">Import my Steam library</button>
  <p class="note" id="importmsg" aria-live="polite"></p>
@@ -633,13 +633,14 @@ function card(){
 
 /* goal for the year: counts games marked Finished this year */
 let goal=0;try{goal=+localStorage.getItem("spinestack-goal")||0}catch(e){}
+function saveGoal(){try{localStorage.setItem("spinestack-goal",goal)}catch(e){}}
 const YEAR=new Date().getFullYear();
 function goalPanel(){
  const done=list.filter(g=>g.finished&&new Date(g.finished).getFullYear()===YEAR).length;
  const p=btn("panel",null,()=>{
   const b=sheet(),top=el("div","top");top.append(el("h1",null,YEAR+" goal"),btn("close","×",close));
   const i=el("input","field");i.type="number";i.min=1;i.inputMode="numeric";i.value=goal||12;i.setAttribute("aria-label","Games to finish this year");
-  const go_=btn("cta","Save goal",()=>{goal=Math.max(0,Math.floor(+i.value||0));try{localStorage.setItem("spinestack-goal",goal)}catch(e){}close()});go_.style.marginTop="14px";
+  const go_=btn("cta","Save goal",()=>{goal=Math.max(0,Math.floor(+i.value||0));saveGoal();close()});go_.style.marginTop="14px";
   b.append(top,el("p","note","How many games do you want to finish this year?"),i,go_);
  });
  const ring=el("span","ring");ring.style.setProperty("--p",(goal?Math.min(100,done/goal*100):0)+"%");ring.append(el("b",null,done));
@@ -712,6 +713,7 @@ async function playQuiz(){
 const ASK={when:["Mornings","Afternoons","Evenings","Late nights","Weekends"],mic:["Mic on","Mic sometimes","No mic"],vibe:["Chill","Competitive","Story co-op"]};
 let me={name:"",when:[],mic:[],vibe:[]},friend=null,sub="topfour";
 try{me={...me,...JSON.parse(localStorage.getItem("spinestack-me"))}}catch(e){}
+function saveMe(){try{localStorage.setItem("spinestack-me",JSON.stringify(me))}catch(e){}}
 const myCard=()=>({n:me.name.slice(0,30),w:me.when,m:me.mic,v:me.vibe,p:[...new Set(list.map(g=>g.platform).filter(Boolean))],g:list.filter(g=>g.status==="Playing"||g.status==="Backlog").slice(0,40).map(g=>g.name)});
 const encode=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 function decode(text){
@@ -730,7 +732,7 @@ function compare(a,b){
 }
 function together(){
  const box=$("together");box.textContent="";
- const keep=()=>{try{localStorage.setItem("spinestack-me",JSON.stringify(me))}catch(e){}};
+ const keep=()=>saveMe();
  const name=el("input","field");name.value=me.name;name.placeholder="Your name or tag";name.setAttribute("aria-label","Your name or tag");name.oninput=()=>{me.name=name.value;keep()};box.append(name);
  for(const [k,title] of [["when","When you play"],["mic","Mic"],["vibe","How you play"]]){
   const w=el("div","wrap");
@@ -789,7 +791,7 @@ function profile(){
  const v=$("view-profile");v.textContent="";sizer?.disconnect();
  const head_=el("div","me"),who=el("div"),av=el("span","avatar",(me.name.trim()[0]||"?").toUpperCase());
  const name=el("input","field");name.value=me.name;name.placeholder="Your name";name.setAttribute("aria-label","Your name");
- name.oninput=()=>{me.name=name.value;av.textContent=(me.name.trim()[0]||"?").toUpperCase();try{localStorage.setItem("spinestack-me",JSON.stringify(me))}catch(e){}};
+ name.oninput=()=>{me.name=name.value;av.textContent=(me.name.trim()[0]||"?").toUpperCase();saveMe()};
  who.append(name,el("small",null,owned().length+" games, "+round(total("hours"))+" hours, "+earned().length+" badges"));head_.append(av,who);
  const duo=el("div","duo");duo.append(btn("cta","Share top four",open4),btn("soft","Play together",openTogether));
  const banner=el("div","banner");banner.append(head_,duo);v.append(banner);
@@ -797,7 +799,7 @@ function profile(){
  const four=el("div","four");favourites().forEach(g=>four.append(slot(g)));
  v.append(head("Top four","Change",open4),four,head("Collection"));
  const chips=el("div","chips");chips.style.marginTop="0";
- for(const [k,n] of [["new","Newest"],["name","A to Z"],["hours","Most played"],["rating","Best rated"]]){const c=btn(null,n,()=>{shelfSort=k;const y=scrollY;profile();scrollTo(0,y)});c.setAttribute("aria-pressed",k===shelfSort);chips.append(c)}
+ for(const [k,n] of [["new","Newest"],["name","A to Z"],["hours","Most played"],["rating","Best rated"]]){const c=btn(null,n,()=>{shelfSort=k;const y=scrollY;views.profile();scrollTo(0,y)});c.setAttribute("aria-pressed",k===shelfSort);chips.append(c)}
  const shelf=el("div","shelf3d");
  const all=owned();if(shelfSort==="name")all.sort((a,b)=>a.name.localeCompare(b.name));else if(shelfSort!=="new")all.sort((a,b)=>(b[shelfSort]||0)-(a[shelfSort]||0));
  all.forEach(g=>shelf.append(slot(g)));v.append(chips,shelf);
@@ -952,8 +954,10 @@ async function achievements(app){
  const key="shelf-life-ach-"+app;
  try{const c=JSON.parse(localStorage.getItem(key));if(c?.length)return c}catch(e){}
  const r=await fetch("api/achievements?app="+encodeURIComponent(app));
- if(!r.ok||!(r.headers.get("content-type")||"").includes("json"))throw new Error("server");
- const a=await r.json();try{if(a.length)localStorage.setItem(key,JSON.stringify(a))}catch(e){}
+ if(!(r.headers.get("content-type")||"").includes("json"))throw new Error("server");
+ const a=await r.json();
+ if(!r.ok)throw new Error(a.error||"server");
+ try{if(a.length)localStorage.setItem(key,JSON.stringify(a))}catch(e){}
  return a;
 }
 const CONSOLES=[[7,"NES"],[3,"SNES"],[2,"Nintendo 64"],[4,"Game Boy"],[6,"Game Boy Color"],[5,"Game Boy Advance"],[18,"Nintendo DS"],[16,"GameCube"],[1,"Mega Drive / Genesis"],[11,"Master System"],[15,"Game Gear"],[39,"Saturn"],[12,"PlayStation"],[21,"PlayStation 2"],[41,"PSP"],[27,"Arcade"],[25,"Atari 2600"]];
@@ -962,7 +966,7 @@ let acct={user:"",code:""};
 try{acct={...acct,...JSON.parse(localStorage.getItem("shelf-life-accounts"))}}catch(e){}
 async function server(path,params){
  const r=await fetch("api/"+path+"?"+new URLSearchParams(params),{headers:acct.code?{"X-Sync-Code":acct.code}:{}});
- if(!(r.headers.get("content-type")||"").includes("json"))throw new Error("This needs the app hosted on Cloudflare Pages.");
+ if(!(r.headers.get("content-type")||"").includes("json"))throw new Error("This needs the app hosted on Cloudflare.");
  const j=await r.json();if(!r.ok)throw new Error(j.error||"The server didn't answer.");
  return j;
 }
@@ -1026,8 +1030,9 @@ function officialList(g,d,box,manual){
    if(!fresh(id))return;
    if(!a.length){body.textContent="";note(label()+" lists no achievements for this game.");return source==="steam"?linkField():body.append(btn("soft","Pick a different title",()=>{d[source]=null;load()}))}
    let synced="";
-   if(source==="steam"&&acct.user&&acct.code){
-    try{const got=await server("steam/unlocked",{user:acct.user,app});d.got=[...new Set([...d.got,...got])];synced="Your Steam unlocks are ticked."}
+   const steamUser=acct.user||me.handles?.steam||"";
+   if(source==="steam"&&steamUser){
+    try{const got=await server("steam/unlocked",{user:steamUser,app});d.got=[...new Set([...d.got,...got])];synced="Your Steam unlocks are ticked."}
     catch(e){synced="Couldn't read your unlocks: "+e.message}
     if(!fresh(id))return;
    }
@@ -1038,7 +1043,7 @@ function officialList(g,d,box,manual){
    body.append(list_);paint(a,list_);
    if(source!=="steam")body.append(btn("remove","Pick a different title",()=>{d[source]=null;d.got=[];d.official=0;manual.hidden=false;load()}));
   }catch(e){
-   if(!fresh(id))return;body.textContent="";note(source==="steam"&&!e.message.startsWith("This")?"Steam's list didn't load. It needs Cloudflare Pages and a connection.":e.message);
+   if(!fresh(id))return;body.textContent="";note(source==="steam"&&e.message==="server"?"Steam's list didn't load. It needs Cloudflare and a connection.":e.message);
    body.append(btn("soft","Try again",load));
   }
  }
@@ -1178,8 +1183,8 @@ $("file").onchange=async()=>{
  const f=$("file").files[0];if(!f)return;
  try{
   const file_=JSON.parse(await f.text()),data=Array.isArray(file_)?file_:file_.games;
-  if(file_.me&&!me.name){const m=file_.me,a=x=>Array.isArray(x)?x.filter(y=>typeof y==="string"):[];me={name:String(m.name||""),when:a(m.when),mic:a(m.mic),vibe:a(m.vibe)};localStorage.setItem("spinestack-me",JSON.stringify(me))}
-  if(+file_.goal>0&&!goal){goal=+file_.goal;localStorage.setItem("spinestack-goal",goal)}
+  if(file_.me&&!me.name){const m=file_.me,a=x=>Array.isArray(x)?x.filter(y=>typeof y==="string"):[];me={name:String(m.name||""),when:a(m.when),mic:a(m.mic),vibe:a(m.vibe)};saveMe()}
+  if(+file_.goal>0&&!goal){goal=+file_.goal;saveGoal()}
   if(!Array.isArray(data)||!data.every(g=>typeof g?.name==="string"))throw 0;
   const have=new Set(list.map(g=>g.name));
   const added=data.filter(g=>!have.has(g.name)).map(g=>({name:g.name,cover:/^(https:\/\/|data:image\/)/.test(g.cover)?g.cover:null,status:STATUS.includes(g.status)?g.status:"Backlog",hours:+g.hours||0,rating:+g.rating||null,note:String(g.note||""),review:String(g.review||""),next:String(g.next||""),price:+g.price||null,updated:+g.updated||0,wiki:+g.wiki||null,finished:+g.finished||null,started:+g.started||null,steam:/^\d+$/.test(g.steam)?g.steam:null,source:SOURCES.some(x=>x[0]===g.source)?g.source:"steam",ra:/^\d+$/.test(g.ra)?g.ra:null,xbox:/^\d+$/.test(g.xbox)?g.xbox:null,console:+g.console||null,marks:Object.fromEntries(SOURCES.map(([k])=>[k,Array.isArray(g.marks?.[k])?g.marks[k].filter(n=>typeof n==="string"):[]])),rare:g.rare&&typeof g.rare.name==="string"?{name:g.rare.name,pct:String(g.rare.pct),icon:String(g.rare.icon)}:null,got:Array.isArray(g.got)?g.got.filter(n=>typeof n==="string"):[],achDone:Math.max(0,+g.achDone||0),achTotal:Math.max(0,+g.achTotal||0),platform:PLATFORMS.includes(g.platform)?g.platform:"",log:(Array.isArray(g.log)?g.log:[]).filter(e=>Number.isFinite(e?.t)&&Number.isFinite(e?.h)).map(e=>({t:e.t,h:e.h}))}));
@@ -1193,7 +1198,7 @@ $("steamuser").value=acct.user;$("synccode").value=acct.code;
 $("steamuser").oninput=$("synccode").oninput=()=>{acct={user:$("steamuser").value.trim(),code:$("synccode").value};try{localStorage.setItem("shelf-life-accounts",JSON.stringify(acct))}catch(e){}};
 $("steamimport").onclick=async()=>{
  const msg=$("importmsg"),b=$("steamimport");
- if(!acct.user||!acct.code){msg.textContent="Fill in your Steam profile and sync code first.";return}
+ if(!acct.user){msg.textContent="Fill in your Steam profile first.";return}
  b.disabled=true;msg.textContent="Reading your Steam library…";
  try{
   const games=await server("steam/library",{user:acct.user});let added=0,updated=0;

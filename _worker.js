@@ -1,8 +1,4 @@
-// Cloudflare Pages: reads Steam's public achievement page (the browser is not allowed to) and serves it as JSON.
-const text=s=>(s||"").replace(/<[^>]*>/g,"").replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/gi,(m,e)=>{
- if(e[0]==="#")return String.fromCodePoint(e[1]==="x"||e[1]==="X"?parseInt(e.slice(2),16):+e.slice(1));
- return {amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" "}[e.toLowerCase()];
-}).trim();
+// Cloudflare Worker: proxies achievement APIs and stores synced accounts in D1.
 
 const plain=s=>String(s).toLowerCase().replace(/^(.*?), the\b/,"the $1").replace(/^the /,"").replace(/[^\p{L}\p{N}]/gu,"");
 const fail=(error,status)=>Response.json({error},{status});
@@ -12,7 +8,7 @@ async function getJson(url,init){const r=await fetch(url,init);if(!r.ok)throw ne
 async function accounts(url,request,env){
  const q=k=>(url.searchParams.get(k)||"").slice(0,120),path=url.pathname.slice(5);
  const need=k=>{if(!env[k])throw Object.assign(new Error("Add "+k+" as a secret in Cloudflare, then deploy again."),{status:501})};
- const mine=()=>{need("SYNC_CODE");if(request.headers.get("X-Sync-Code")!==env.SYNC_CODE)throw Object.assign(new Error("Wrong or missing sync code. Set it in Stats, under Accounts."),{status:401})};
+ const mine=()=>{if(env.SYNC_CODE&&request.headers.get("X-Sync-Code")!==env.SYNC_CODE)throw Object.assign(new Error("Wrong or missing sync code. Set it in Stats, under Accounts."),{status:401})};
  const number=k=>{const v=q(k);if(!/^\d{1,20}$/.test(v))throw Object.assign(new Error("bad "+k),{status:400});return v};
 
  if(path.startsWith("ra/")){
@@ -31,6 +27,7 @@ async function accounts(url,request,env){
  if(path.startsWith("steam/")){
   need("STEAM_KEY");mine();const base="https://api.steampowered.com/",key="key="+encodeURIComponent(env.STEAM_KEY);
   let id=q("user").trim().replace(/\/+$/,"").split("/").pop();
+  if(!id)return fail("Enter your Steam profile link or name.",400);
   if(!/^\d{17}$/.test(id)){
    const v=await getJson(base+"ISteamUser/ResolveVanityURL/v1/?"+key+"&vanityurl="+encodeURIComponent(id));
    if(!v.response?.steamid)return fail("No Steam profile with that name.",404);id=v.response.steamid;
@@ -41,8 +38,10 @@ async function accounts(url,request,env){
    return Response.json(r.response.games.map(g=>({app:String(g.appid),name:g.name,minutes:g.playtime_forever||0,last:g.rtime_last_played||0})));
   }
   if(path==="steam/unlocked"){
-   const r=await getJson(base+"ISteamUserStats/GetPlayerAchievements/v1/?"+key+"&l=english&steamid="+id+"&appid="+number("app"));
-   return Response.json((r.playerstats?.achievements||[]).filter(a=>a.achieved).map(a=>a.name));
+   const res=await fetch(base+"ISteamUserStats/GetPlayerAchievements/v1/?"+key+"&l=english&steamid="+id+"&appid="+number("app"));
+   const r=await res.json().catch(()=>({}));
+   if(!res.ok)return fail(r.playerstats?.error||"api.steampowered.com answered "+res.status,res.status===403?403:502);
+   return Response.json((r.playerstats?.achievements||[]).filter(a=>a.achieved).map(a=>a.name||a.apiname));
   }
  }
  if(path.startsWith("xbox/")){
@@ -172,7 +171,7 @@ async function account(url,request,env){
   const p=u&&JSON.parse(u.profile);
   if(!p?.public)throw err("That profile doesn't exist or is private.",404);
   const games=(JSON.parse(u.library||"{}").games||[]).filter(g=>g.status!=="Wishlist");
-  const art=x=>/^https:\/\/([\w-]+\.)*(wikimedia\.org|steamstatic\.com|retroachievements\.org)\//.test(x)?x:null,text=(x,n)=>String(x||"").slice(0,n);
+  const art=x=>/^https:\/\/([\w-]+\.)*(wikimedia\.org|steamstatic\.com|steamcdn-a\.akamaihd\.net|retroachievements\.org|xboxlive\.com)\//.test(x)?x:null,text=(x,n)=>String(x||"").slice(0,n);
   return Response.json({avatar:art(p.avatar),back:art(p.back),grad:+p.grad||0,handles:Object.fromEntries(["psn","xbox","steam","switch"].map(k=>[k,text(p.handles?.[k],30)])),
    pin:p.pin?{name:text(p.pin.name,80),from:text(p.pin.from,80),icon:art(p.pin.icon)}:null,name:u.name,pro:u.pro_until>Date.now(),display:p.name||u.name,bio:p.bio||"",color:p.color||"",games:games.length,hours:Math.round(games.reduce((s,g)=>s+(+g.hours||0),0)),
    four:(p.four||[]).map(n=>games.find(g=>g.name===n)).filter(Boolean).slice(0,4).map(g=>({name:g.name,cover:art(g.cover)}))});
@@ -245,14 +244,26 @@ export default{
   if(url.pathname!=="/api/achievements")return env.ASSETS.fetch(request);
   const app=url.searchParams.get("app")||"";
   if(!/^\d{1,10}$/.test(app))return Response.json({error:"bad app id"},{status:400});
-  const r=await fetch(`https://steamcommunity.com/stats/${app}/achievements?l=english`,{headers:{"Accept-Language":"en"},cf:{cacheTtl:86400,cacheEverything:true}});
-  if(!r.ok)return Response.json({error:"steam "+r.status},{status:502});
-  const list=(await r.text()).split(/class="achieveRow/).slice(1).map(row=>({
-   name:text(row.match(/<h3[^>]*>([\s\S]*?)<\/h3>/)?.[1]),
-   desc:text(row.match(/<h5[^>]*>([\s\S]*?)<\/h5>/)?.[1]),
-   pct:text(row.match(/class="achievePercent"[^>]*>([\s\S]*?)<\/div>/)?.[1]),
-   icon:row.match(/<img[^>]+src="(https:\/\/[^"]*steam[^"]*)"/)?.[1]||null
-  })).filter(a=>a.name);
+  if(!env.STEAM_KEY)return fail("Add STEAM_KEY as a secret in Cloudflare, then deploy again.",501);
+  // Steam's public achievements page switched to client rendering, so read the schema and global percentages from the Web API.
+  const base="https://api.steampowered.com/ISteamUserStats/";
+  const [schemaRes,pctRes]=await Promise.all([
+   fetch(base+"GetSchemaForGame/v2/?key="+encodeURIComponent(env.STEAM_KEY)+"&appid="+app+"&l=english"),
+   fetch(base+"GetGlobalAchievementPercentagesForApp/v2/?gameid="+app,{cf:{cacheTtl:86400,cacheEverything:true}}).catch(()=>null)
+  ]);
+  if(!schemaRes.ok)return fail("steam "+schemaRes.status,502);
+  const schema=await schemaRes.json().catch(()=>({}));
+  const pctData=pctRes?.ok?await pctRes.json().catch(()=>({})):{};
+  const pcts=new Map((pctData.achievementpercentages?.achievements||[]).map(p=>[String(p.name).toLowerCase(),Number(p.percent)]));
+  const list=(schema.game?.availableGameStats?.achievements||[]).map(a=>{
+   const p=pcts.get(String(a.name).toLowerCase());
+   return {
+    name:a.displayName||a.name,
+    desc:a.description||"",
+    pct:Number.isFinite(p)?p.toFixed(1)+"%":"",
+    icon:a.icon?a.icon.replace(/^http:/,"https:"):null
+   };
+  }).filter(a=>a.name);
   return Response.json(list,{headers:{"Cache-Control":list.length?"public, max-age=86400":"no-store"}});
  }
 };
