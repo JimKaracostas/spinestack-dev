@@ -1,0 +1,37 @@
+/* Discover view and game preview sheet. */
+.discover-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.discover-search .field { flex: 1; min-width: 0; }
+.discover-search .soft { width: auto; padding: 0 16px; flex: none; }
+
+.discover-hero { position: relative; border-radius: 22px; overflow: hidden; background: var(--s1); display: flex; gap: 16px; padding: 18px; margin-bottom: 18px; align-items: flex-end; }
+.discover-hero .art { width: 38%; max-width: 150px; flex: none; transform: rotate(-2deg); }
+.discover-hero .info { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.discover-hero h3 { font-size: 24px; line-height: 1.08; font-weight: 800; overflow-wrap: anywhere; }
+.discover-hero .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+.discover-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 700; background: #0007; color: var(--ink); }
+.pill.deal { background: var(--playing); color: #08261b; }
+.pill.score { background: var(--pop); color: #231a00; }
+.pill.owned { background: var(--wishlist); color: #1a0f33; }
+
+.discover-card { position: relative; text-align: left; min-width: 0; display: flex; flex-direction: column; }
+.strip .discover-card { flex: 0 0 124px; }
+.discover-card .open-btn { display: block; text-align: left; width: 100%; }
+.discover-card .title { display: block; margin-top: 7px; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.discover-card small { display: block; color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.discover-card .badge-float { position: absolute; top: 7px; left: 7px; z-index: 2; pointer-events: none; }
+.discover-card .quick-wish { position: absolute; top: 7px; right: 7px; z-index: 2; width: 30px; height: 30px; border-radius: 99px; background: #17132ad8; color: var(--ink); display: grid; place-items: center; font-size: 17px; font-weight: 800; backdrop-filter: blur(6px); }
+.discover-card .quick-wish[aria-pressed=true] { background: var(--wishlist); color: #1a0f33; }
+
+.discover-sorts { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
+.discover-sorts button { background: var(--s1); color: var(--mute); border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
+.discover-sorts button[aria-pressed=true] { background: var(--s2); color: var(--pop); }
+
+.discover-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; }
+.discover-empty { background: var(--s1); border-radius: 18px; padding: 20px; color: var(--mute); text-align: center; margin-top: 12px; }
+
+.preview-summary { margin: 12px 0; color: var(--ink); line-height: 1.5; }
+.preview-meta { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; position: relative; }
+.preview-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.preview-actions .full { grid-column: 1 / -1; }

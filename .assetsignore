@@ -5,6 +5,10 @@
 node_modules
 wrangler.jsonc
 _worker.js
+worker
+worker/**
+docs
+docs/**
 README.md
 .dev.vars*
 .env*

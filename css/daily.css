@@ -1,0 +1,33 @@
+/* Truly daily cover guessing game. */
+#mystery { display: block; width: min(240px, 68%); margin: 0 auto 14px; border-radius: 14px; image-rendering: pixelated; background: var(--s1); aspect-ratio: 2/3; box-shadow: 0 14px 32px #0008; }
+#mystery.sharp { image-rendering: auto; }
+
+.daily-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--mute); font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+.daily-pips { display: flex; justify-content: center; gap: 8px; margin: 10px 0 14px; }
+.daily-pip { width: 34px; height: 10px; border-radius: 99px; background: var(--s2); }
+.daily-pip.miss { background: var(--dropped); }
+.daily-pip.hit { background: var(--playing); }
+
+.daily-hints { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0 12px; }
+.daily-hint { background: var(--s1); border-radius: 99px; padding: 6px 12px; font-size: 13px; color: var(--pop); }
+.guess { color: var(--dropped); margin: 6px 0; font-weight: 600; }
+.guess.ok { color: var(--playing); }
+
+.daily-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+.daily-stat { background: var(--s1); border-radius: 14px; padding: 12px 8px; text-align: center; }
+.daily-stat b { display: block; font: 800 22px "Bricolage Grotesque", system-ui, sans-serif; color: var(--ink); }
+.daily-stat span { font-size: 12px; color: var(--mute); }
+
+.daily-countdown { text-align: center; color: var(--mute); font-size: 14px; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.daily-countdown b { color: var(--pop); }
+
+.daily-history { display: flex; justify-content: center; gap: 8px; margin: 14px 0 6px; }
+.daily-dot { width: 28px; height: 28px; border-radius: 8px; background: var(--s1); display: grid; place-items: center; font-size: 11px; color: var(--mute); font-weight: 700; }
+.daily-dot.won { background: var(--playing); color: #08261b; }
+.daily-dot.lost { background: var(--dropped); color: #2b0710; }
+.daily-dot.today { outline: 2px solid var(--pop); outline-offset: 1px; }
+
+.daily-yesterday { background: var(--s1); border-radius: 16px; padding: 12px; display: flex; gap: 12px; align-items: center; margin-top: 16px; text-align: left; width: 100%; }
+.daily-yesterday .art { width: 42px; flex: none; border-radius: 6px; }
+.daily-yesterday .art b { display: none; }
+.daily-yesterday small { display: block; color: var(--mute); }
