@@ -8,6 +8,8 @@
   "assets": { "directory": ".", "binding": "ASSETS" },
   // No database_id on purpose: Cloudflare creates the database on the first deploy and keeps using it.
   "d1_databases": [{ "binding": "DB", "database_name": "spinestack" }],
+  // Cloudflare's builds for other branches need this block. Left empty, so a test preview can't touch real accounts.
+  "previews": {},
   // Variables typed into the dashboard survive a deploy. Secrets always do.
   "keep_vars": true
 }
