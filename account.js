@@ -69,22 +69,44 @@ function field(label,value,attrs){const w=el("div"),i=el(attrs?.area?"textarea":
 function busy(button,out,fn){return async()=>{button.disabled=true;out.textContent="";try{await fn()}catch(e){out.textContent=e.message}button.disabled=false}}
 
 /* ---------- sign up, sign in, account ---------- */
+function showCode(code){
+ const b=page("Your recovery code"),c=el("input","field");c.readOnly=true;c.value=code;c.setAttribute("aria-label","Recovery code");
+ const copy=btn("cta","Copy code",async()=>{try{await navigator.clipboard.writeText(code);toast("Code copied")}catch(e){c.select();toast("Select and copy the code")}});copy.style.marginTop="12px";
+ const ok=btn("soft","I've saved it",close);ok.style.marginTop="10px";
+ b.append(el("p",null,"Save this somewhere safe. It's the only way back in if you forget your password, and it isn't shown again."),c,copy,ok);
+}
+// someone else's games stay out of this account
+function enter(r,message){
+ if(acc.owner&&acc.owner!==r.user.name){list=[];me={name:"",when:[],mic:[],vibe:[]};goal=0;chosen=null;acc.snap={};acc.gone={};bare()}
+ acc.token=r.token;acc.user=r.user;acc.owner=r.user.name;keepAcc();toast(message);
+ if(r.recovery)showCode(r.recovery);else close();
+ setTimeout(()=>sync().catch(()=>{}),400); // sync waits until the code is put away
+}
+function forgot(){
+ const b=page("Reset password"),form=el("form"),out=el("p","note");out.setAttribute("aria-live","polite");
+ const [w1,name]=field("Username","",{autocomplete:"username",autocapitalize:"off",maxlength:20,required:""});
+ const [w2,code]=field("Recovery code","",{autocomplete:"off",autocapitalize:"characters",maxlength:30,required:""});
+ const [w3,pass]=field("New password","",{type:"password",autocomplete:"new-password",minlength:8,required:""});
+ const go_=el("button","cta","Reset password");go_.style.marginTop="16px";form.append(w1,w2,w3,go_,out);
+ form.onsubmit=e=>{e.preventDefault();busy(go_,out,async()=>enter(await accountApi("POST","account/recover",{username:name.value,code:code.value,password:pass.value}),"Password reset"))()};
+ b.append(form);
+}
 function signIn(isNew){
  const b=page(isNew?"Create account":"Sign in"),form=el("form"),out=el("p","note");out.setAttribute("aria-live","polite");
  const [w1,name]=field("Username","",{autocomplete:"username",autocapitalize:"off",maxlength:20,required:""});
  const [w2,pass]=field("Password","",{type:"password",autocomplete:isNew?"new-password":"current-password",minlength:isNew?8:1,required:""});
  form.append(w1,w2);
  const age=el("input");age.type="checkbox";
- if(isNew){const l=el("label","label");l.append(age," I'm 13 or older");form.append(l,el("p","note","We store your username, a scrambled copy of your password, and your shelf. There's no email, so a forgotten password can't be reset yet."))}
+ if(isNew){const l=el("label","label");l.append(age," I'm 13 or older");const more=el("p","note"),link=el("a",null,"Privacy and terms");link.href="privacy.html";link.target="_blank";link.style.color="var(--pop)";
+  more.append("We store your username, a scrambled copy of your password, and your shelf. There's no email, so you'll get a recovery code for a forgotten password. ",link);form.append(l,more)}
  const go_=el("button","cta",isNew?"Create account":"Sign in");go_.style.marginTop="16px";form.append(go_,out);
  form.onsubmit=e=>{e.preventDefault();busy(go_,out,async()=>{
   const r=await accountApi("POST","account/"+(isNew?"signup":"login"),{username:name.value,password:pass.value,age:age.checked});
-  if(acc.owner&&acc.owner!==r.user.name){list=[];me={name:"",when:[],mic:[],vibe:[]};goal=0;chosen=null;acc.snap={};acc.gone={};bare()} // someone else's games stay out of this account
-  acc.token=r.token;acc.user=r.user;acc.owner=r.user.name;keepAcc();
-  toast(isNew?"Account created":"Signed in");close();setTimeout(()=>sync().catch(()=>{}),400);
+  enter(r,isNew?"Account created":"Signed in");
  })()};
  const other=btn("remove",isNew?"I already have an account":"Create an account",()=>signIn(!isNew));other.style.color="var(--pop)";
  b.append(form,other);
+ if(!isNew){const lost=btn("remove","Forgot password?",forgot);lost.style.color="var(--mute)";b.append(lost)}
 }
 function accountSheet(){
  if(!acc.token)return signIn(false);
@@ -96,6 +118,7 @@ function accountSheet(){
  const [w1,cur]=field("Current password","",{type:"password",autocomplete:"current-password"}),[w2,next]=field("New password","",{type:"password",autocomplete:"new-password"});
  b.append(w1,w2);
  act("Change password",async()=>{acc.token=(await accountApi("PUT","account/password",{password:cur.value,next:next.value})).token;keepAcc();cur.value=next.value="";out.textContent="Password changed. Other devices were signed out."});
+ act("New recovery code",async()=>{if(!cur.value){out.textContent="Type your current password above, then tap New recovery code again.";return}showCode((await accountApi("POST","account/recovery",{password:cur.value})).recovery)});
  const leave=async clear=>{
   if(!clear)await sync().catch(()=>{});
   await accountApi("POST","account/logout",{}).catch(()=>{});
