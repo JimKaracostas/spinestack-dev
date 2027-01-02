@@ -1,7 +1,8 @@
 // Sign up, sign in, recovery codes, account management, Pro sheet, and public/editable profiles.
-import { BACKS, COLORS, HANDLES, PRICES, favourites, isPro, keepAcc, state } from "../state.js";
+import { BACKS, COLORS, HANDLES, PRICES, favourites, isPro, keepAcc, owned, state } from "../state.js";
 import { $, artUrl, btn, busy, cover, el, field, head, toast } from "../dom.js";
 import { accountApi } from "../api.js";
+import { avatarCss, gameArt } from "../art.js";
 import { bareSave, cancelQueuedSync, saveMe, sync } from "../sync.js";
 import { close, page } from "../sheet.js";
 
@@ -225,10 +226,70 @@ export function editProfile(earnedFn) {
     paint();
     b.append(el("span", "label", title), wrap);
   };
-  const covers = state.list.filter(g => g.cover).slice(0, 60);
-  choices("Avatar", [{ cls: "chip", text: "Initial", label: "Your initial", url: null }, ...covers.map(g => ({ cls: "face_", bg: artUrl(g.cover) + " center 25%/180%", label: g.name, url: g.cover }))], o => (d.avatar || null) === o.url, o => { d.avatar = o.url; });
   choices("Colour", COLORS.map(c => ({ cls: "dot", bg: c, label: "Colour " + c, c })), o => (d.color || COLORS[0]) === o.c, o => { d.color = o.c; });
-  choices("Backdrop", [...BACKS.map((x, i) => ({ cls: "wide", bg: x[1], label: x[0], i })), ...covers.map(g => ({ cls: "wide", bg: artUrl(g.cover) + " center/cover", label: g.name, url: g.cover }))], o => o.url ? d.back === o.url : !d.back && (d.grad || 0) === o.i, o => { d.back = o.url || null; if (!o.url) d.grad = o.i; });
+  const grads = BACKS.map((x, i) => ({ cls: "wide", bg: x[1], label: x[0], i }));
+  choices("Plain backdrop", grads, o => !d.back && d.grad === o.i, o => { d.back = null; d.grad = o.i; paintArt(); });
+
+  // Suggestions from your own games: their characters for the picture, their wallpapers for the backdrop.
+  const games = owned().sort((x, y) => (y.hours || 0) - (x.hours || 0));
+  const tabs = el("div", "chips"), artBox = el("div");
+  artBox.setAttribute("aria-live", "polite");
+  let picked = null, found = null, turn = 0;
+  const tileFor = (item, kind) => {
+    const key = kind === "avatar" ? "avatar" : "back";
+    const x = btn(kind === "avatar" ? "artface" : "artback", null, () => {
+      d[key] = d[key] === item.url ? null : item.url;
+      paintArt();
+    });
+    const img = el("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = item.url;
+    img.onerror = () => x.remove();
+    x.append(img);
+    x.title = item.name;
+    x.setAttribute("aria-label", item.name || (kind === "avatar" ? "Character" : "Wallpaper"));
+    x.setAttribute("aria-pressed", String(d[key] === item.url));
+    return x;
+  };
+  function paintArt() {
+    artBox.textContent = "";
+    if (d.avatar) artBox.append(btn("remove", "Use my initial instead", () => { d.avatar = null; paintArt(); }));
+    if (!picked) return;
+    if (!found) { artBox.append(el("p", "note", "Finding art for " + picked.name + "…")); return; }
+    if (found.error) { artBox.append(el("p", "note", found.error), btn("soft", "Try again", () => load(picked))); return; }
+    for (const [title, items, kind, none] of [
+      ["Characters", found.avatars, "avatar", "No character pictures published for this game."],
+      ["Wallpapers", found.backs, "back", "No wallpapers published for this game."]
+    ]) {
+      artBox.append(el("span", "label", title));
+      if (!items.length) { artBox.append(el("p", "note", found.problems ? "Couldn't load these. Try again later." : none)); continue; }
+      const grid = el("div", kind === "avatar" ? "faces" : "walls");
+      items.forEach(i => grid.append(tileFor(i, kind)));
+      artBox.append(grid);
+    }
+    if (!found.igdb && !found.avatars.length) artBox.append(el("p", "note", "Console-only games need the IGDB keys added in Cloudflare."));
+  }
+  async function load(g) {
+    const mine = ++turn;
+    picked = g;
+    found = null;
+    [...tabs.children].forEach(n => n.setAttribute("aria-pressed", String(n.textContent === g.name)));
+    paintArt();
+    let res;
+    try { res = await gameArt(g); } catch (e) { res = { error: e.message }; }
+    if (mine !== turn) return;
+    found = res;
+    paintArt();
+  }
+  b.append(el("span", "label", "Picture and wallpaper from your games"));
+  if (games.length) {
+    games.slice(0, 30).forEach(g => tabs.append(btn(null, g.name, () => load(g))));
+    b.append(tabs, artBox);
+    load(games[0]);
+  } else {
+    b.append(el("p", "note", "Add a game to get character pictures and wallpapers from it."));
+  }
   const pins = [{ cls: "chip", text: "Nothing", label: "No pinned achievement", pin: null }, ...pinChoices(earnedFn).map(p => ({ cls: "chip", text: p.name, label: p.name + ", " + p.from, pin: p }))];
   choices("Pinned achievement", pins, o => (d.pin?.name || null) === (o.pin?.name || null) && (d.pin?.from || null) === (o.pin?.from || null), o => { d.pin = o.pin; });
   const inputs = HANDLES.map(([k, l]) => { const [w, i] = field(l, d.handles[k], { maxlength: 30, autocapitalize: "off" }); b.append(w); return [k, i]; });
@@ -263,7 +324,7 @@ export async function publicProfile(name) {
     const head_ = el("div", "banner" + (p.back ? " photo" : ""));
     head_.style.setProperty("--back", p.back ? artUrl(p.back) : BACKS[p.grad]?.[1] || BACKS[0][1]);
     const av = el("span", "avatar", p.avatar ? "" : p.display[0].toUpperCase());
-    av.style.background = p.avatar ? artUrl(p.avatar) + " center 25%/180%" : p.color || COLORS[0];
+    av.style.background = p.avatar ? avatarCss(p.avatar) : p.color || COLORS[0];
     const who = el("div");
     who.append(el("h2", null, p.display), el("p", null, p.bio), el("small", null, p.games + " games, " + p.hours + " hours"));
     const row = el("div", "me");

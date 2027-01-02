@@ -1,7 +1,7 @@
 // Add a game search sheet and bulk list importer.
 import { state } from "../state.js";
 import { btn, cover, el, toast } from "../dom.js";
-import { lookupWikiGame, wikiQuery } from "../wiki.js";
+import { lookupGame, searchGames } from "../art.js";
 import { save } from "../sync.js";
 import { clearSheetTimer, close, currentSeq, nextSeq, setSheetTimer, sheet } from "../sheet.js";
 import { detail } from "./detail.js";
@@ -9,26 +9,14 @@ import { detail } from "./detail.js";
 async function search(text, out) {
   const mine = nextSeq();
   let found = [], failed = false;
-  try {
-    const sets = await Promise.all([
-      wikiQuery({ generator: "prefixsearch", gpssearch: text, gpslimit: "15" }),
-      wikiQuery({ generator: "search", gsrsearch: text + " video game", gsrlimit: "20" })
-    ]);
-    const seen = new Set();
-    for (const p of sets.flat()) {
-      const d = p.description || "";
-      if (seen.has(p.pageid) || !/\bgame\b/i.test(d) || /series|franchise|developer|publisher|company|character|designer/i.test(d)) continue;
-      seen.add(p.pageid);
-      found.push({ wiki: p.pageid, name: p.title.replace(/ \((\d{4} )?(video )?game\)$/i, ""), cover: p.thumbnail?.source || null, desc: d });
-    }
-  } catch { failed = true; }
+  try { found = await searchGames(text); } catch { failed = true; }
   if (mine !== currentSeq()) return;
   out.textContent = "";
   if (failed) out.append(el("p", "status", "Search didn't load. Check your connection and type again."));
   else if (!found.length) out.append(el("p", "status", "No match for that title."));
   for (const g of found.slice(0, 15)) {
     const have = state.list.find(x => x.name === g.name);
-    const r = btn("result", null, () => detail(have || { name: g.name, cover: g.cover, wiki: g.wiki }, !have));
+    const r = btn("result", null, () => detail(have || { name: g.name, cover: g.cover || g.fallbackCover, steam: g.steam, igdb: g.igdb }, !have));
     const t = el("span", null, g.name);
     t.append(el("small", null, have ? "On your shelf" : g.desc));
     r.append(cover(g), t);
@@ -54,7 +42,7 @@ export function importList() {
     let failed = 0;
     for (const [n, name] of names.entries()) {
       find.textContent = "Looking up " + (n + 1) + " of " + names.length;
-      try { found.push(await lookupWikiGame(name)); }
+      try { found.push(await lookupGame(name)); }
       catch { failed++; found.push({ name, cover: null }); }
       if (mine !== currentSeq()) return;
     }

@@ -4,6 +4,7 @@ import { handleAccount } from "./worker/accounts.js";
 import { handleExternalAccounts, handleFindSteamApp, handleSteamAchievements } from "./worker/achievements.js";
 import { handleDaily } from "./worker/daily.js";
 import { handleDiscover } from "./worker/discover.js";
+import { handleArt } from "./worker/art.js";
 
 export default {
   async fetch(request, env) {
@@ -33,6 +34,11 @@ export default {
     if (path === "/api/daily" || path.startsWith("/api/daily/")) {
       try { return await handleDaily(url, request, env); }
       catch (e) { return fail(e.status ? e.message : "Couldn't load today's cover.", e.status || 500); }
+    }
+
+    if (path.startsWith("/api/art/")) {
+      try { return await handleArt(url, env); }
+      catch (e) { return fail("Couldn't load game art.", e.status || 502); }
     }
 
     if (path.startsWith("/api/discover/")) {

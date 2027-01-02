@@ -1,7 +1,8 @@
 // Truly daily server-locked cover guessing game (one shared UTC puzzle per day, streaks, countdown, share grid).
 import { QKEY, findOnShelf, state } from "../state.js";
 import { btn, cover, el, toast } from "../dom.js";
-import { loadImage, wikiQuery } from "../wiki.js";
+import { loadImage } from "../image.js";
+import { searchGames } from "../art.js";
 import { dailyApi } from "../api.js";
 import { save } from "../sync.js";
 import { close, currentSeq, sheet } from "../sheet.js";
@@ -310,22 +311,11 @@ export async function playDaily() {
     if (v.length < 2) return;
     searchTimer = setTimeout(async () => {
       try {
-        const [pages, more] = await Promise.all([
-          wikiQuery({ generator: "search", gsrsearch: v + ' hastemplate:"Infobox video game"', gsrlimit: "8" }),
-          wikiQuery({ generator: "prefixsearch", gpssearch: v, gpslimit: "8" })
-        ]);
+        const hits = await searchGames(v);
         if (id !== searchId || mineSeq !== currentSeq() || data.mine.done) return;
-        const seen = new Set();
         out.textContent = "";
-        const combined = [
-          ...more.filter(p => /\bgame\b/i.test(p.description || "") && !/series|franchise|developer|publisher|company|character/i.test(p.description)),
-          ...pages
-        ];
-        for (const p of combined) {
-          if (seen.has(p.pageid) || seen.size >= 8) continue;
-          seen.add(p.pageid);
-          const name = p.title.replace(/ \((\d{4} )?(video )?game\)$/i, "");
-          const b_ = btn("soft", name, () => submitGuess(name, p.pageid));
+        for (const h of hits.slice(0, 8)) {
+          const b_ = btn("soft", h.name, () => submitGuess(h.name));
           b_.style.marginTop = "8px";
           out.append(b_);
         }

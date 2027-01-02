@@ -14,6 +14,7 @@ import { wireShareButton } from "./features/share.js";
 import { decodeCard, openTogether } from "./features/together.js";
 import { publicProfile } from "./features/account.js";
 import { playDaily } from "./features/daily.js";
+import { upgradeCovers } from "./art.js";
 
 registerViews({
   home: homeView,
@@ -95,6 +96,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 refresh();
 paintSession();
 handleHash();
+upgradeCovers(state.list, () => { save(); if ($("sheet").hidden) refresh(); });
 
 if (state.acc.token) {
   const check = () => accountApi("GET", "account/me").then(u => { state.acc.user = u; keepAcc(); refresh(); }).catch(() => {});

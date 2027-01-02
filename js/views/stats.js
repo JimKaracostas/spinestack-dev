@@ -213,6 +213,7 @@ export function wireStatsControls() {
         price: +g.price || null,
         updated: +g.updated || 0,
         wiki: +g.wiki || null,
+        igdb: +g.igdb || null,
         finished: +g.finished || null,
         started: +g.started || null,
         steam: /^\d+$/.test(g.steam) ? g.steam : null,

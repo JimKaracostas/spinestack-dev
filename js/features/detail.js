@@ -221,6 +221,7 @@ export function detail(g, isNew = false) {
     xbox: g.xbox || null,
     console: g.console || null,
     steam: g.steam || null,
+    igdb: g.igdb || null,
     official: 0
   };
 

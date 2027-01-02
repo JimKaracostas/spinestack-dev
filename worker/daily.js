@@ -2,10 +2,11 @@
 import { DAYMS, err, fail, plain, readBody } from "./http.js";
 import { ensureTables } from "./db.js";
 import { optionalUser } from "./auth.js";
+import { popularGames, searchGames } from "./art.js";
 
 const EPOCH = Date.UTC(2027, 0, 1);
 const MAX_TRIES = 5;
-const WIKI_UA = "Spinestack/1.0 (https://github.com/JimKaracostas/spinestack-dev)";
+const UA = "Spinestack/1.0 (https://github.com/JimKaracostas/spinestack-dev)";
 
 export function utcDay(offsetDays = 0, now = Date.now()) {
   const d = new Date(now + offsetDays * DAYMS);
@@ -25,51 +26,14 @@ export function nextUtcMidnight(now = Date.now()) {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
 }
 
-function cleanHint(desc, title) {
-  const year = (desc || "").match(/\b(19[789]\d|20[0123]\d)\b/)?.[1] || "";
-  let hint = String(desc || "")
-    .replace(/\b(19[789]\d|20[0123]\d)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (title) {
-    const words = title.split(/\s+/).filter(w => w.length > 3);
-    for (const w of words) {
-      hint = hint.replace(new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), "•••");
-    }
-  }
-  return { year, hint: hint.replace(/^[,.\-–:\s]+|[,.\-–:\s]+$/g, "") };
-}
-
-async function pickCandidateFromWiki(num, usedNames, usedWikis) {
-  const baseOffset = (num * 37 + 13) % 360;
-  for (let round = 0; round < 3; round++) {
-    const offset = (baseOffset + round * 19) % 380;
-    const url = "https://en.wikipedia.org/w/api.php?" + new URLSearchParams({
-      action: "query",
-      format: "json",
-      formatversion: "2",
-      generator: "search",
-      gsrsearch: 'hastemplate:"Infobox video game"',
-      gsrsort: "incoming_links_desc",
-      gsrlimit: "12",
-      gsroffset: String(offset),
-      prop: "pageimages|description",
-      piprop: "thumbnail",
-      pithumbsize: "500",
-      pilicense: "any"
-    });
-    const r = await fetch(url, { headers: { "User-Agent": WIKI_UA } });
-    if (!r.ok) continue;
-    const pages = ((await r.json()).query?.pages || []).sort((a, b) => a.index - b.index);
-    for (const p of pages) {
-      const desc = p.description || "";
-      if (!p.thumbnail?.source) continue;
-      if (!/\bgame\b/i.test(desc) || /series|franchise|developer|publisher|company|character|console|list of|engine/i.test(desc)) continue;
-      const name = p.title.replace(/ \((\d{4} )?(video )?game\)$/i, "").trim();
-      if (!name || usedWikis.has(p.pageid) || usedNames.has(plain(name))) continue;
-      const { year, hint } = cleanHint(desc, name);
-      return { name, wiki: p.pageid, steam: null, cover: p.thumbnail.source, year, hint };
-    }
+// A well-known game with box art from IGDB (every platform), when the keys are set.
+async function pickCandidateFromIgdb(env, num, usedNames) {
+  const pool = await popularGames(env, (num * 37 + 13) % 400);
+  for (const g of pool) {
+    if (usedNames.has(plain(g.name))) continue;
+    const [year, ...on] = g.desc.split(", ");
+    const dated = /^\d{4}$/.test(year);
+    return { name: g.name, wiki: null, steam: g.steam, cover: g.cover, year: dated ? year : "", hint: "Out on " + (dated ? on : [year, ...on]).join(", ") };
   }
   return null;
 }
@@ -95,16 +59,15 @@ async function pickCandidateFromSteam(num, usedNames) {
   return null;
 }
 
-export async function getOrCreateDailyGame(db, dayStr) {
+export async function getOrCreateDailyGame(db, dayStr, env = {}) {
   let row = await db.prepare("SELECT * FROM daily_games WHERE day=?").bind(dayStr).first();
   if (row) return row;
 
   const num = dayNum(dayStr);
   const existing = (await db.prepare("SELECT name, wiki FROM daily_games").all()).results || [];
   const usedNames = new Set(existing.map(x => plain(x.name)));
-  const usedWikis = new Set(existing.map(x => x.wiki).filter(Boolean));
 
-  const picked = (await pickCandidateFromWiki(num, usedNames, usedWikis).catch(() => null)) || (await pickCandidateFromSteam(num, usedNames).catch(() => null));
+  const picked = (await pickCandidateFromIgdb(env, num, usedNames).catch(() => null)) || (await pickCandidateFromSteam(num, usedNames).catch(() => null));
   if (!picked) throw err("Could not pick today's cover right now. Try again in a moment.", 502);
 
   await db.prepare(
@@ -204,7 +167,7 @@ export async function handleDaily(url, request, env) {
 
   if (request.method === "GET" && path === "daily") {
     const todayStr = utcDay();
-    const row = await getOrCreateDailyGame(db, todayStr);
+    const row = await getOrCreateDailyGame(db, todayStr, env);
     const user = await optionalUser(db, request);
     const playerKey = resolvePlayerKey(user, url.searchParams.get("player"));
     const [stats, summary, prev] = await Promise.all([
@@ -231,7 +194,7 @@ export async function handleDaily(url, request, env) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > utcDay()) return fail("Not available.", 404);
     const row = await db.prepare("SELECT cover FROM daily_games WHERE day=?").bind(day).first();
     if (!row?.cover) return fail("Not found.", 404);
-    const imgRes = await fetch(row.cover, { headers: { "User-Agent": WIKI_UA }, cf: { cacheTtl: 86400, cacheEverything: true } });
+    const imgRes = await fetch(row.cover, { headers: { "User-Agent": UA }, cf: { cacheTtl: 86400, cacheEverything: true } });
     if (!imgRes.ok) return fail("Cover unavailable.", 502);
     return new Response(imgRes.body, {
       headers: {
@@ -253,7 +216,7 @@ export async function handleDaily(url, request, env) {
     const guessText = String(b.guess || "").trim().slice(0, 120);
     if (!guessText) return fail("Pick a game to guess.", 400);
 
-    const row = await getOrCreateDailyGame(db, todayStr);
+    const row = await getOrCreateDailyGame(db, todayStr, env);
     const existing = await db.prepare("SELECT * FROM daily_plays WHERE day=? AND player=?").bind(todayStr, playerKey).first();
     let guesses = existing ? JSON.parse(existing.guesses || "[]") : [];
     let won = !!existing?.won;
