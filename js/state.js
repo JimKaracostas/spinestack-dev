@@ -44,6 +44,7 @@ export const state = {
   view: "home",
   only: "All",
   onlyPlat: "",
+  onlyList: "",
   layout: "grid",
   style: 0,
   chosen: null,
@@ -89,6 +90,7 @@ export const round = n => Math.round(n * 100) / 100;
 export const dayStart = t => new Date(t).setHours(0, 0, 0, 0);
 export const colorFor = s => "var(--" + s.toLowerCase() + ")";
 export const owned = () => state.list.filter(g => g.status !== "Wishlist");
+export const allLists = () => [...new Set(state.list.flatMap(g => g.lists || []))].sort((a, b) => a.localeCompare(b));
 export const isPro = () => !!(state.acc.token && state.acc.user?.pro);
 export const total = k => state.list.reduce((a, g) => a + (g[k] || 0), 0);
 export const entries = () => state.list.flatMap(g => (g.log || []).map(e => ({ g, t: e.t, h: e.h }))).sort((a, b) => b.t - a.t);

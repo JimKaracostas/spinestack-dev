@@ -121,7 +121,7 @@ export async function handleAccount(url, request, env) {
     return Response.json({
       avatar: safeArt(p.avatar),
       back: safeArt(p.back),
-      grad: +p.grad || 0,
+      grad: p.grad == null ? null : +p.grad || 0,
       handles: Object.fromEntries(["psn", "xbox", "steam", "switch"].map(k => [k, clip(p.handles?.[k], 30)])),
       pin: p.pin ? { name: clip(p.pin.name, 80), from: clip(p.pin.from, 80), icon: safeArt(p.pin.icon) } : null,
       name: u.name,

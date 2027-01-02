@@ -1,5 +1,5 @@
 // Game detail sheet: status, platform, rating, hours, dates, play history, notes, review, and achievements.
-import { CONSOLES, DAY, PLATFORMS, SOURCES, STATUS, colorFor, isPro, round, state } from "../state.js";
+import { CONSOLES, DAY, PLATFORMS, SOURCES, STATUS, allLists, colorFor, isPro, round, state } from "../state.js";
 import { backdrop, btn, cover, el, toast } from "../dom.js";
 import { fetchSteamAchievements, findSteamId, hasServer, rarest, searchSteamId, serverApi } from "../api.js";
 import { save } from "../sync.js";
@@ -222,6 +222,7 @@ export function detail(g, isNew = false) {
     console: g.console || null,
     steam: g.steam || null,
     igdb: g.igdb || null,
+    lists: [...(g.lists || [])],
     official: 0
   };
 
@@ -324,6 +325,34 @@ export function detail(g, isNew = false) {
   const dates = el("div", "dates");
   dates.append(day("started", "Started"), day("finished", "Finished"));
 
+  // Your own lists, like "Co-op with Sam" or "Comfort games". A list exists while a game is on it.
+  const lists = el("div", "plats"), newList = el("input", "field"), listRow = el("div", "newlist");
+  const paintLists = () => {
+    lists.textContent = "";
+    for (const name of [...new Set([...allLists(), ...d.lists])]) {
+      const c = btn(null, name, () => {
+        d.lists = d.lists.includes(name) ? d.lists.filter(n => n !== name) : [...d.lists, name];
+        paintLists();
+      });
+      c.setAttribute("aria-pressed", String(d.lists.includes(name)));
+      lists.append(c);
+    }
+  };
+  const addList = () => {
+    const typed = newList.value.trim();
+    if (!typed) return;
+    const name = allLists().find(n => n.toLowerCase() === typed.toLowerCase()) || typed;
+    if (!d.lists.includes(name)) d.lists.push(name);
+    newList.value = "";
+    paintLists();
+  };
+  newList.maxLength = 30;
+  newList.placeholder = "New list name";
+  newList.setAttribute("aria-label", "New list name");
+  newList.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addList(); } };
+  listRow.append(newList, btn("soft", "Add", addList));
+  paintLists();
+
   let fromLog = 0;
   const hist = el("div"), when = el("input", "field"), much = el("input", "field"), sessions = el("div");
   const iso = t => { const dt = new Date(t); return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0"); };
@@ -353,6 +382,7 @@ export function detail(g, isNew = false) {
 
   const go_ = btn("cta", isNew ? "Add to shelf" : "Save", () => {
     if (isClosing()) return;
+    addList(); // a name typed but not added yet still counts
     const hours = Math.max(0, +h.value || 0);
     const added = round(hours - (g.hours || 0) - fromLog);
     const listed = d.official;
@@ -390,7 +420,7 @@ export function detail(g, isNew = false) {
 
   const info = el("div"), achs = el("div"), tabs = el("div", "tabs");
   tabs.setAttribute("role", "tablist");
-  info.append(seg, el("span", "label", "Platform"), plats, el("span", "label", "Your rating"), stars, el("span", "label", "Hours played"), step, dates, el("span", "label", "Next time"), next, el("span", "label", "Review"), review, copy, el("span", "label", "Private notes"), note, el("span", "label", "Play history"), hist, el("span", "label", "What you paid"), price, own, file);
+  info.append(seg, el("span", "label", "Platform"), plats, el("span", "label", "Lists"), lists, listRow, el("span", "label", "Your rating"), stars, el("span", "label", "Hours played"), step, dates, el("span", "label", "Next time"), next, el("span", "label", "Review"), review, copy, el("span", "label", "Private notes"), note, el("span", "label", "Play history"), hist, el("span", "label", "What you paid"), price, own, file);
   info.firstChild.style.marginTop = "14px";
   achs.append(manual, official);
   achs.hidden = true;

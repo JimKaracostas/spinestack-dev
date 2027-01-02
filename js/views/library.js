@@ -1,5 +1,5 @@
 // Library view: filter by search, status, and platform, sort, and toggle grid/list layout.
-import { PLATFORMS, STATUS, state } from "../state.js";
+import { PLATFORMS, STATUS, allLists, state } from "../state.js";
 import { $, btn, tile } from "../dom.js";
 import { detail } from "../features/detail.js";
 
@@ -25,7 +25,18 @@ export function libraryView() {
     pc.append(b);
   }
 
+  const mine = allLists(), lc = $("listchips");
+  lc.textContent = "";
+  lc.hidden = !mine.length;
+  if (!mine.includes(state.onlyList)) state.onlyList = "";
+  for (const name of mine) {
+    const b = btn(null, name, () => { state.onlyList = state.onlyList === name ? "" : name; libraryView(); });
+    b.setAttribute("aria-pressed", String(name === state.onlyList));
+    lc.append(b);
+  }
+
   const shown = state.list.filter(g =>
+    (!state.onlyList || g.lists?.includes(state.onlyList)) &&
     (!state.onlyPlat || g.platform === state.onlyPlat) &&
     (state.only === "All" || g.status === state.only) &&
     g.name.toLowerCase().includes(q)

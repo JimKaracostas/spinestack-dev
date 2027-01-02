@@ -218,3 +218,7 @@
 .artback { aspect-ratio: 16 / 9; border-radius: 12px; }
 .artface img, .artback img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .artface[aria-pressed=true], .artback[aria-pressed=true] { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+.newlist { display: flex; gap: 8px; margin-top: 8px; }
+.newlist .field { flex: 1; min-width: 0; }
+.newlist .soft { width: auto; padding: 0 18px; }

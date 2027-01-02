@@ -214,6 +214,7 @@ export function wireStatsControls() {
         updated: +g.updated || 0,
         wiki: +g.wiki || null,
         igdb: +g.igdb || null,
+        lists: Array.isArray(g.lists) ? g.lists.filter(n => typeof n === "string").map(n => n.slice(0, 30)) : [],
         finished: +g.finished || null,
         started: +g.started || null,
         steam: /^\d+$/.test(g.steam) ? g.steam : null,
