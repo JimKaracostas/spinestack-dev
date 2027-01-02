@@ -321,22 +321,39 @@ export async function publicProfile(name) {
   try {
     const p = await accountApi("GET", "u/" + encodeURIComponent(name));
     body_.textContent = "";
-    const head_ = el("div", "banner" + (p.back ? " photo" : ""));
-    head_.style.setProperty("--back", p.back ? artUrl(p.back) : BACKS[p.grad]?.[1] || BACKS[0][1]);
+    // Same card as your own profile, so what visitors see matches it.
+    const card = el("div", "idcard public");
+    const top = p.four.find(g => g.cover), auto = !p.back && p.grad == null && top;
+    const back = el("div", "idback" + (auto ? " blur" : ""));
+    back.style.setProperty("--back", p.back ? artUrl(p.back) : auto ? artUrl(top.cover) : BACKS[p.grad || 0]?.[1] || BACKS[0][1]);
     const av = el("span", "avatar", p.avatar ? "" : p.display[0].toUpperCase());
     av.style.background = p.avatar ? avatarCss(p.avatar) : p.color || COLORS[0];
-    const who = el("div");
-    who.append(el("h2", null, p.display), el("p", null, p.bio), el("small", null, p.games + " games, " + p.hours + " hours"));
-    const row = el("div", "me");
-    row.append(av, who);
-    head_.append(row);
-    body_.append(head_);
-    if (p.pin) body_.append(el("p", null, "★ " + p.pin.name + " (" + p.pin.from + ")"));
-    for (const [k, l] of HANDLES) if (p.handles?.[k]) body_.append(el("p", "note", l + ": " + p.handles[k]));
-    const four = el("div", "four");
-    p.four.forEach(g => four.append(cover(g)));
-    four.style.gap = "8px";
-    body_.append(head("Top four"), four);
+    card.append(back, av, el("h2", null, p.display));
+    if (p.bio) card.append(el("p", "bio", p.bio));
+    const chips = el("div", "tags");
+    for (const [k, l] of HANDLES) if (p.handles?.[k]) chips.append(el("span", "tag", l + ": " + p.handles[k]));
+    if (chips.children.length) card.append(chips);
+    const facts = el("dl", "facts two");
+    for (const [n, t] of [[p.games, "games"], [p.hours, "hours"]]) {
+      const f = el("div");
+      f.append(el("dt", null, t), el("dd", null, n));
+      facts.append(f);
+    }
+    card.append(facts);
+    if (p.pin) {
+      const plaque = el("div", "plaque"), t = el("div"), icon = el(p.pin.icon ? "img" : "b", null, p.pin.icon ? null : "★");
+      if (p.pin.icon) { icon.src = p.pin.icon; icon.alt = ""; }
+      t.append(el("strong", null, p.pin.name), el("small", null, p.pin.from));
+      plaque.append(icon, t);
+      card.append(plaque);
+    }
+    body_.append(card);
+    if (p.four.length) {
+      const four = el("div", "four");
+      p.four.forEach(g => four.append(cover(g)));
+      four.style.gap = "8px";
+      body_.append(head("Top four"), four);
+    }
   } catch (e) {
     body_.textContent = e.message;
   }

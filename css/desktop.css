@@ -108,3 +108,5 @@
  .idcard{position:sticky;top:24px}.idback{height:170px}
  .pfmain>.head:first-child{margin-top:0}
 }
+.facts.two{grid-template-columns:1fr 1fr}
+.idcard.public{position:static}
