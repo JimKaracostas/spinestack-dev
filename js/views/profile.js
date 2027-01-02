@@ -2,6 +2,7 @@
 import { BACKS, COLORS, HANDLES, THEMES, earned, favourites, isPro, owned, round, state, total } from "../state.js";
 import { $, artUrl, btn, cover, el, head, hue, starsText, toast } from "../dom.js";
 import { saveMe } from "../sync.js";
+import { avatarCss } from "../art.js";
 import { close, page, sheet } from "../sheet.js";
 import { detail } from "../features/detail.js";
 import { openTopFour } from "../features/share.js";
@@ -80,7 +81,7 @@ function idCard() {
 
   const name = me.name || state.acc.user?.name || "";
   const av = el("span", "avatar", me.avatar ? "" : (name.trim()[0] || "?").toUpperCase());
-  av.style.background = me.avatar ? artUrl(me.avatar) + " center 25%/180%" : me.color || COLORS[0];
+  av.style.background = me.avatar ? avatarCss(me.avatar) : me.color || COLORS[0];
 
   card.append(back, av, el("h2", null, name || "Your profile"));
   if (me.bio) card.append(el("p", "bio", me.bio));

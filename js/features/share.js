@@ -1,7 +1,7 @@
 // Top Four share image generator and yearly recap share card.
 import { STYLES, favourites, isPro, owned, recap, state } from "../state.js";
 import { $, btn, downloadFile, el, tile, toast } from "../dom.js";
-import { loadImage } from "../wiki.js";
+import { loadImage } from "../image.js";
 import { keepFour } from "../sync.js";
 import { close, sheet } from "../sheet.js";
 

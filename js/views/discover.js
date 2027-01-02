@@ -220,7 +220,7 @@ function paintDiscover() {
   top.append(el("h1", null, "Discover"));
   v.append(top);
 
-  // Search bar for exploring Steam + quick fallback to Wikipedia finder
+  // Search bar for exploring Steam + a search across all platforms
   const searchRow = el("div", "discover-search");
   const q = el("input", "field");
   q.id = "discover-q";
@@ -242,7 +242,7 @@ function paintDiscover() {
     searchDebounce = setTimeout(() => loadBrowse(d.tag, d.sort, val), 320);
   };
   const wikiBtn = btn("soft", "Any platform", () => finder(d.query.trim()));
-  wikiBtn.title = "Search Wikipedia for games on any console";
+  wikiBtn.title = "Search games on any console";
   searchRow.append(q, wikiBtn);
   v.append(searchRow);
 
@@ -305,7 +305,7 @@ function paintDiscover() {
     }
     if (!d.browse.items.length) {
       const empty = el("div", "discover-empty");
-      empty.append(el("p", null, "No matches in the store catalog."), btn("soft", "Search Wikipedia instead", () => finder(d.query.trim())));
+      empty.append(el("p", null, "No matches in the store catalog."), btn("soft", "Search all platforms", () => finder(d.query.trim())));
       body.append(empty);
       return;
     }

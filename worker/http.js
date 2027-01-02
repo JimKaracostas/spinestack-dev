@@ -33,6 +33,6 @@ export async function readBody(request) {
   catch { throw err("Bad request", 400); }
 }
 
-const ART_URL = /^https:\/\/([\w-]+\.)*(wikimedia\.org|steamstatic\.com|steamcdn-a\.akamaihd\.net|retroachievements\.org|xboxlive\.com)\//;
+const ART_URL = /^https:\/\/([\w-]+\.)*(wikimedia\.org|steamstatic\.com|steamcdn-a\.akamaihd\.net|retroachievements\.org|xboxlive\.com|images\.igdb\.com)\//;
 export const safeArt = u => (typeof u === "string" && ART_URL.test(u) ? u : null);
 export const clip = (x, n) => String(x || "").slice(0, n);

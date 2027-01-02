@@ -209,3 +209,12 @@
 [data-theme=walnut] .slot::after { background: linear-gradient(#a8713f, #5c3a1e); }
 [data-theme=neon] .slot::after { background: #4fd1a5; height: 4px; box-shadow: 0 0 14px 3px #4fd1a5aa; }
 [data-theme=glass] .slot::after { background: #ffffff40; box-shadow: 0 8px 20px #ffffff22; backdrop-filter: blur(6px); }
+
+/* art suggestions in Edit profile */
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 10px; max-height: 250px; overflow-y: auto; padding: 4px; }
+.walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 280px; overflow-y: auto; padding: 4px; }
+.artface, .artback { padding: 0; overflow: hidden; background: var(--s1); }
+.artface { aspect-ratio: 1; border-radius: 50%; }
+.artback { aspect-ratio: 16 / 9; border-radius: 12px; }
+.artface img, .artback img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.artface[aria-pressed=true], .artback[aria-pressed=true] { outline: 3px solid var(--ink); outline-offset: 1px; }
